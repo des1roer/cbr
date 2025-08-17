@@ -22,7 +22,7 @@ var (
 	quality    int
 	removeExif bool
 	removeOrig bool
-	zipMethod  string
+	zipMethod  uint16
 	zipLevel   int
 	inputDir   string
 	outputDir  string
@@ -39,21 +39,36 @@ func init() {
 	q, _ := strconv.Atoi(os.Getenv("QUALITY"))
 	re, _ := strconv.ParseBool(os.Getenv("REMOVE_EXIF"))
 	ro, _ := strconv.ParseBool(os.Getenv("REMOVE_ORIG"))
-	zl, _ := strconv.Atoi(os.Getenv("ZIP_LEVEL"))
+	zmStr := strings.ToLower(os.Getenv("ZIP_METHOD"))
 
 	quality = q
 	removeExif = re
 	removeOrig = ro
-	zipMethod = os.Getenv("ZIP_METHOD")
-	zipLevel = zl
+	// Устанавливаем метод сжатия (zip.Method)
+	switch zmStr {
+	case "deflate", "8":
+		zipMethod = zip.Deflate
+	case "store", "0":
+		zipMethod = zip.Store
+	default:
+		zipMethod = zip.Deflate // значение по умолчанию
+	}
+
+	// Устанавливаем уровень сжатия
+	zlStr := os.Getenv("ZIP_LEVEL")
+	zipLevel = flate.BestCompression // значение по умолчанию
+	if zlStr != "" {
+		zl, err := strconv.Atoi(zlStr)
+		if err == nil && zl >= 0 && zl <= 9 {
+			zipLevel = zl
+		} else {
+			fmt.Printf("⚠️ Некорректное значение ZIP_LEVEL: %s. Используется значение по умолчанию.\n", zlStr)
+		}
+	}
+
 	inputDir = os.Getenv("INPUT_DIR")
 	outputDir = os.Getenv("OUTPUT_DIR")
 	tempDir = os.Getenv("TEMP_DIR")
-
-	// Значения по умолчанию
-	if zipMethod == "" {
-		zipMethod = "deflate"
-	}
 }
 
 func main() {
@@ -298,7 +313,7 @@ func createCBR(sourceDir, outputCbr string) error {
 			Name:   relPath,
 			Method: zipMethod,
 		}
-		header.SetModTime(info.ModTime())
+		header.Modified = info.ModTime()
 
 		writer, err := zipWriter.CreateHeader(header)
 		if err != nil {
